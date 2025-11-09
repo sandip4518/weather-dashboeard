@@ -1,0 +1,27 @@
+# Weather Dashboard - Git Ignore
+
+# If you want to keep your API key private, uncomment the line below:
+# weather.js
+
+# Alternatively, create a separate config file for your API key:
+# config.js
+# .env
+
+# IDE and Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Log files
+*.log
+
+# Temporary files
+*.tmp
+*.temp
