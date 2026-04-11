@@ -1,19 +1,13 @@
-// ================================================================
-// Weather Dashboard — Full Feature JavaScript
-// All features: Dark mode, Units, Geolocation, Favorites, Chart,
-// Compass, Sunrise arc, UV timer, Alerts, Clothing, Pollen,
-// History, Map, Compare, Share, Keyboard shortcuts, Mobile menu,
-// Multi-day hourly, Dynamic backgrounds, Skeleton loading, PWA
-// ================================================================
+// ============================================================
+// Weather Dashboard — All features, Lucide icons, no emojis
+// ============================================================
 
-// ========== 1. CONFIGURATION ==========
 const CONFIG = {
     API_KEY: 'c16e832ae8d74582be621933250911',
     DEFAULT_LOCATION: 'Awandi, Maharashtra, India',
     UPDATE_INTERVAL: 300000
 };
 
-// ========== 2. STATE ==========
 const state = {
     unit: localStorage.getItem('tempUnit') || 'C',
     darkMode: localStorage.getItem('darkMode') === 'true',
@@ -24,1082 +18,760 @@ const state = {
     selectedHourlyDay: 0
 };
 
-// ========== 3. WEATHER ICONS ==========
-const weatherIcons = {
-    'Sunny':'☀️','Clear':'🌙','Partly cloudy':'⛅','Partly Cloudy':'⛅',
-    'Cloudy':'☁️','Overcast':'☁️','Mist':'🌫️','Fog':'🌫️',
-    'Light rain':'🌧️','Moderate rain':'🌧️','Heavy rain':'⛈️',
-    'Thundery outbreaks possible':'⛈️','Patchy rain possible':'🌦️',
-    'Patchy rain nearby':'🌦️','Light drizzle':'🌧️','Light snow':'🌨️',
-    'Moderate snow':'❄️','Heavy snow':'❄️','Blizzard':'🌨️',
-    'Freezing fog':'🌫️','Blowing snow':'🌨️'
+// Weather condition → Lucide icon name
+const weatherLucideMap = {
+    'sunny':'sun', 'clear':'moon', 'partly cloudy':'cloud-sun', 'partly Cloudy':'cloud-sun',
+    'cloudy':'cloud', 'overcast':'cloud', 'mist':'cloud-fog', 'fog':'cloud-fog',
+    'light rain':'cloud-rain', 'moderate rain':'cloud-rain', 'heavy rain':'cloud-rain-wind',
+    'thundery':'cloud-lightning', 'patchy rain':'cloud-drizzle', 'light drizzle':'cloud-drizzle',
+    'light snow':'snowflake', 'moderate snow':'snowflake', 'heavy snow':'snowflake',
+    'blizzard':'snowflake', 'freezing':'thermometer-snowflake',
+    'sleet':'cloud-hail'
 };
 
-function getWeatherIcon(condition) {
-    for (const [key, icon] of Object.entries(weatherIcons)) {
-        if (condition.toLowerCase().includes(key.toLowerCase())) return icon;
+// Moon phase → unicode (keeping these as they're actual symbols, not decorative emoji)
+const moonPhaseIcons = {
+    'New Moon':'\u{1F311}','Waxing Crescent':'\u{1F312}','First Quarter':'\u{1F313}',
+    'Waxing Gibbous':'\u{1F314}','Full Moon':'\u{1F315}','Waning Gibbous':'\u{1F316}',
+    'Last Quarter':'\u{1F317}','Waning Crescent':'\u{1F318}'
+};
+
+function getWeatherLucideIcon(condition, size = 32) {
+    const lower = condition.toLowerCase();
+    let iconName = 'cloud-sun';
+    for (const [key, name] of Object.entries(weatherLucideMap)) {
+        if (lower.includes(key)) { iconName = name; break; }
     }
-    return '🌤️';
+    return `<i data-lucide="${iconName}" style="width:${size}px;height:${size}px;stroke-width:1.5"></i>`;
 }
 
-// ========== 4. UTILITY FUNCTIONS ==========
-function formatTime(time24) {
-    const [h, m] = time24.split(':');
-    const hour = parseInt(h);
-    return `${hour % 12 || 12}:${m} ${hour >= 12 ? 'PM' : 'AM'}`;
+// Utilities
+function formatTime(t24) {
+    const [h, m] = t24.split(':');
+    const hr = parseInt(h);
+    return `${hr % 12 || 12}:${m} ${hr >= 12 ? 'PM' : 'AM'}`;
 }
-
-function getDayName(dateString) {
-    return ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][new Date(dateString).getDay()];
-}
-
+function getDayName(d) { return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(d).getDay()]; }
 function getTimeAgo(epoch) {
-    const mins = Math.floor((Date.now() - epoch * 1000) / 60000);
-    if (mins < 1) return 'Just now';
-    if (mins === 1) return '1 minute ago';
-    if (mins < 60) return `${mins} minutes ago`;
-    const hrs = Math.floor(mins / 60);
-    return hrs === 1 ? '1 hour ago' : `${hrs} hours ago`;
+    const m = Math.floor((Date.now() - epoch * 1000) / 60000);
+    if (m < 1) return 'Just now';
+    if (m < 60) return `${m}m ago`;
+    return `${Math.floor(m / 60)}h ago`;
 }
-
-function getUVDescription(uv) {
+function getUVDesc(uv) {
     if (uv <= 2) return 'Low';
     if (uv <= 5) return 'Moderate';
     if (uv <= 7) return 'High';
     if (uv <= 10) return 'Very High';
     return 'Extreme';
 }
+function tc(c) { return state.unit === 'F' ? Math.round(c * 9/5 + 32) : Math.round(c); }
+function tl() { return state.unit === 'F' ? '°F' : '°C'; }
 
-function tempConvert(celsius) {
-    return state.unit === 'F' ? Math.round(celsius * 9/5 + 32) : Math.round(celsius);
+function reinitIcons() {
+    if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
-function tempLabel() { return state.unit === 'F' ? '°F' : '°C'; }
-
-// ========== 5. DARK MODE ==========
+// ---- Dark Mode ----
 function initDarkMode() {
     if (state.darkMode) document.body.classList.add('dark-mode');
     document.getElementById('darkModeToggle')?.addEventListener('click', toggleDarkMode);
 }
-
 function toggleDarkMode() {
     state.darkMode = !state.darkMode;
     document.body.classList.toggle('dark-mode', state.darkMode);
     localStorage.setItem('darkMode', state.darkMode);
-    // Redraw chart for new colors
-    if (state.currentData) drawTemperatureChart(state.currentData);
-    showNotification(state.darkMode ? '🌙 Dark mode enabled' : '☀️ Light mode enabled', 'info');
+    if (state.currentData) drawChart(state.currentData);
+    toast(state.darkMode ? 'Dark mode on' : 'Light mode on', 'info');
 }
 
-// ========== 6. TEMPERATURE UNIT TOGGLE ==========
+// ---- Unit Toggle ----
 function initUnitToggle() {
     document.body.setAttribute('data-unit', state.unit);
     document.getElementById('unitToggle')?.addEventListener('click', toggleUnit);
 }
-
 function toggleUnit() {
     state.unit = state.unit === 'C' ? 'F' : 'C';
     document.body.setAttribute('data-unit', state.unit);
     localStorage.setItem('tempUnit', state.unit);
     if (state.currentData) {
-        updateCurrentWeather(state.currentData);
+        updateCurrent(state.currentData);
         updateForecast(state.currentData);
-        updateHourlyForecast(state.currentData, state.selectedHourlyDay);
-        drawTemperatureChart(state.currentData);
-        updateDetailRow(state.currentData);
-        updateCompareDisplay();
+        updateHourly(state.currentData, state.selectedHourlyDay);
+        drawChart(state.currentData);
+        updateDetails(state.currentData);
+        updateCompare();
     }
-    showNotification(`🌡️ Switched to ${tempLabel()}`, 'info');
+    toast(`Switched to ${tl()}`, 'info');
 }
 
-// ========== 7. GEOLOCATION ==========
-function initGeolocation() {
-    document.getElementById('geoBtn')?.addEventListener('click', requestGeolocation);
+// ---- Geolocation ----
+function initGeo() {
+    document.getElementById('geoBtn')?.addEventListener('click', doGeo);
 }
-
-function requestGeolocation() {
-    if (!navigator.geolocation) return showNotification('❌ Geolocation not supported', 'error');
+function doGeo() {
+    if (!navigator.geolocation) return toast('Geolocation not supported', 'error');
     const btn = document.getElementById('geoBtn');
     btn?.classList.add('loading');
     navigator.geolocation.getCurrentPosition(
-        async (pos) => {
+        async (p) => {
             btn?.classList.remove('loading');
-            const loc = `${pos.coords.latitude},${pos.coords.longitude}`;
-            showLoadingIndicator(true);
-            try {
-                await fetchWeatherData(loc);
-                showNotification('📍 Location detected!', 'success');
-            } finally { showLoadingIndicator(false); }
+            await fetchWeather(`${p.coords.latitude},${p.coords.longitude}`);
+            toast('Location detected', 'success');
         },
-        (err) => {
-            btn?.classList.remove('loading');
-            showNotification('❌ Could not get location: ' + err.message, 'error');
-        },
+        (e) => { btn?.classList.remove('loading'); toast('Location error: ' + e.message, 'error'); },
         { enableHighAccuracy: true, timeout: 10000 }
     );
 }
 
-// ========== 8. FAVORITES ==========
-function initFavorites() {
-    document.getElementById('favBtn')?.addEventListener('click', toggleFavorite);
-    renderFavorites();
+// ---- Favorites ----
+function initFavs() {
+    document.getElementById('favBtn')?.addEventListener('click', toggleFav);
+    renderFavs();
 }
-
-function toggleFavorite() {
+function toggleFav() {
     const loc = state.currentLocation;
     if (!loc) return;
-    const idx = state.favorites.indexOf(loc);
-    if (idx > -1) {
-        state.favorites.splice(idx, 1);
-        showNotification(`⭐ ${loc} removed from favorites`, 'info');
-    } else {
-        state.favorites.push(loc);
-        showNotification(`⭐ ${loc} added to favorites!`, 'success');
-    }
+    const i = state.favorites.indexOf(loc);
+    if (i > -1) { state.favorites.splice(i, 1); toast(`${loc} removed`, 'info'); }
+    else { state.favorites.push(loc); toast(`${loc} saved!`, 'success'); }
     localStorage.setItem('favorites', JSON.stringify(state.favorites));
-    renderFavorites();
-    updateFavButton();
+    renderFavs();
+    updateFavBtn();
 }
-
-function renderFavorites() {
+function renderFavs() {
     const list = document.getElementById('favoritesList');
     if (!list) return;
-    if (state.favorites.length === 0) {
-        list.innerHTML = '<div class="no-favorites">No saved locations</div>';
-        return;
-    }
-    list.innerHTML = state.favorites.map(f => `
-        <div class="fav-item" data-city="${f}">
-            <span>📍 ${f}</span>
-            <button class="fav-remove" data-city="${f}">&times;</button>
-        </div>
-    `).join('');
-    list.querySelectorAll('.fav-item').forEach(item => {
-        item.addEventListener('click', (e) => {
+    if (!state.favorites.length) { list.innerHTML = '<div class="no-favorites">No saved locations</div>'; return; }
+    list.innerHTML = state.favorites.map(f =>
+        `<div class="fav-item" data-city="${f}"><span>${f}</span><button class="fav-remove" data-city="${f}">&times;</button></div>`
+    ).join('');
+    list.querySelectorAll('.fav-item').forEach(el => {
+        el.addEventListener('click', e => {
             if (e.target.classList.contains('fav-remove')) return;
-            fetchWeatherData(item.dataset.city);
+            fetchWeather(el.dataset.city);
         });
     });
     list.querySelectorAll('.fav-remove').forEach(btn => {
-        btn.addEventListener('click', (e) => {
+        btn.addEventListener('click', e => {
             e.stopPropagation();
-            const city = btn.dataset.city;
-            state.favorites = state.favorites.filter(f => f !== city);
+            state.favorites = state.favorites.filter(f => f !== btn.dataset.city);
             localStorage.setItem('favorites', JSON.stringify(state.favorites));
-            renderFavorites();
-            updateFavButton();
+            renderFavs(); updateFavBtn();
         });
     });
 }
-
-function updateFavButton() {
+function updateFavBtn() {
     const btn = document.getElementById('favBtn');
     if (btn) btn.classList.toggle('is-fav', state.favorites.includes(state.currentLocation));
 }
 
-// ========== 9. SKELETON LOADING ==========
-function showSkeleton(show) {
-    const skel = document.getElementById('mainWeatherSkeleton');
-    const content = document.getElementById('mainWeatherContent');
-    if (skel) skel.style.display = show ? 'flex' : 'none';
-    if (content) content.style.display = show ? 'none' : 'block';
+// ---- Skeleton ----
+function showSkel(on) {
+    const s = document.getElementById('mainWeatherSkeleton');
+    const c = document.getElementById('mainWeatherContent');
+    if (s) s.style.display = on ? 'flex' : 'none';
+    if (c) c.style.display = on ? 'none' : 'block';
 }
 
-// ========== 10. API FUNCTIONS ==========
-async function fetchWeatherData(location = CONFIG.DEFAULT_LOCATION) {
-    if (CONFIG.API_KEY === 'YOUR_API_KEY_HERE') {
-        showError('Please add your WeatherAPI.com API key');
-        return Promise.reject('No API key');
-    }
+// ---- Fetch ----
+async function fetchWeather(location = CONFIG.DEFAULT_LOCATION) {
     try {
-        showSkeleton(true);
-        const response = await fetch(
-            `https://api.weatherapi.com/v1/forecast.json?key=${CONFIG.API_KEY}&q=${encodeURIComponent(location)}&days=3&aqi=yes&alerts=yes`
-        );
-        if (!response.ok) {
-            if (response.status === 400) throw new Error('Location not found.');
-            throw new Error(`API Error: ${response.status}`);
-        }
-        const data = await response.json();
+        showSkel(true);
+        const r = await fetch(`https://api.weatherapi.com/v1/forecast.json?key=${CONFIG.API_KEY}&q=${encodeURIComponent(location)}&days=3&aqi=yes&alerts=yes`);
+        if (!r.ok) throw new Error(r.status === 400 ? 'Location not found' : `Error ${r.status}`);
+        const data = await r.json();
         state.currentData = data;
         state.currentLocation = data.location.name;
 
-        updateCurrentWeather(data);
+        updateCurrent(data);
         updateForecast(data);
-        updateHourlyForecast(data, 0);
-        updateAdditionalInfo(data);
-        updateDetailRow(data);
-        drawTemperatureChart(data);
-        updateWeatherMap(data);
-        updateWeatherAlerts(data);
-        updateClothingSuggestion(data);
-        updatePollenIndex(data);
-        updateHistoricalWeather(data);
-        updateDynamicBackground(data);
-        updateCompareDisplay();
-        updateFavButton();
-        showSkeleton(false);
-
+        updateHourly(data, 0);
+        updateDetails(data);
+        updateMoonAqi(data);
+        drawChart(data);
+        updateMap(data);
+        updateAlerts(data);
+        updateClothing(data);
+        updatePollen(data);
+        updateHistory(data);
+        updateBg(data);
+        updateCompare();
+        updateFavBtn();
+        updateHeaderSubtitle(data);
+        showSkel(false);
+        reinitIcons();
         return data;
-    } catch (error) {
-        showSkeleton(false);
-        showError(error.message || 'Failed to fetch weather data');
-        throw error;
+    } catch (e) {
+        showSkel(false);
+        toast(e.message, 'error');
+        throw e;
     }
 }
 
-function showError(message) {
-    console.error('Weather API Error:', message);
-    showNotification(`❌ ${message}`, 'error');
+// ---- Header subtitle ----
+function updateHeaderSubtitle(data) {
+    const el = document.getElementById('headerSubtitle');
+    if (el) el.textContent = `${data.location.name}, ${data.location.country} · ${data.current.condition.text}`;
 }
 
-// ========== 11. UPDATE CURRENT WEATHER ==========
-function updateCurrentWeather(data) {
+// ---- Current Weather ----
+function updateCurrent(data) {
     const c = data.current, l = data.location;
     document.querySelector('.location-name').textContent = l.name;
     document.querySelector('.location-detail').textContent = `${l.region}, ${l.country}`;
     document.querySelector('.last-updated').textContent = `Updated ${getTimeAgo(c.last_updated_epoch)}`;
-    document.querySelector('.temp-value').textContent = tempConvert(c.temp_c);
-    document.querySelector('.temp-unit').textContent = tempLabel();
+    document.querySelector('.temp-value').textContent = tc(c.temp_c);
+    document.querySelector('.temp-unit').textContent = tl();
     document.querySelector('.condition').textContent = c.condition.text;
-    document.querySelector('.feels-like').textContent = `Feels like ${tempConvert(c.feelslike_c)}${tempLabel()}`;
-    document.querySelector('.weather-icon-large').textContent = getWeatherIcon(c.condition.text);
-    updateStats(c, data);
-}
+    document.querySelector('.feels-like').textContent = `Feels like ${tc(c.feelslike_c)}${tl()}`;
 
-function updateStats(current, data) {
+    // Weather icon
+    const iconWrap = document.getElementById('heroWeatherIcon');
+    if (iconWrap) { iconWrap.innerHTML = getWeatherLucideIcon(c.condition.text, 64); reinitIcons(); }
+
+    // Stats
     const cards = document.querySelectorAll('.stat-card');
     if (cards.length >= 6) {
-        cards[0].querySelector('.stat-value').textContent = `${current.humidity}%`;
-        cards[1].querySelector('.stat-value').textContent = `${Math.round(current.wind_kph)} km/h`;
-        cards[2].querySelector('.stat-value').textContent = `${current.uv} (${getUVDescription(current.uv)})`;
-        cards[3].querySelector('.stat-value').textContent = `${Math.round(current.pressure_mb)} mb`;
-        cards[4].querySelector('.stat-value').textContent = `${current.vis_km} km`;
-        cards[5].querySelector('.stat-value').textContent = `${tempConvert(current.dewpoint_c)}${tempLabel()}`;
-    }
-    // AQI
-    if (current.air_quality) {
-        const aqi = current.air_quality['us-epa-index'] || 1;
-        const descs = ['Good','Moderate','Unhealthy for Sensitive','Unhealthy','Very Unhealthy','Hazardous'];
-        const pct = Math.min((aqi / 6) * 100, 100);
-        const aqiVal = document.querySelector('.aqi-value');
-        const aqiLbl = document.querySelector('.aqi-label');
-        const aqiFill = document.querySelector('.aqi-fill');
-        if (aqiVal) aqiVal.textContent = aqi;
-        if (aqiLbl) aqiLbl.textContent = descs[aqi-1] || 'Good';
-        if (aqiFill) aqiFill.style.width = `${pct}%`;
+        cards[0].querySelector('.stat-value').textContent = `${c.humidity}%`;
+        cards[1].querySelector('.stat-value').textContent = `${Math.round(c.wind_kph)} km/h`;
+        cards[2].querySelector('.stat-value').textContent = `${c.uv} (${getUVDesc(c.uv)})`;
+        cards[3].querySelector('.stat-value').textContent = `${Math.round(c.pressure_mb)} mb`;
+        cards[4].querySelector('.stat-value').textContent = `${c.vis_km} km`;
+        cards[5].querySelector('.stat-value').textContent = `${tc(c.dewpoint_c)}${tl()}`;
     }
 }
 
-// ========== 12. FORECAST ==========
+// ---- Forecast ----
 function updateForecast(data) {
     const days = data.forecast.forecastday;
     const grid = document.getElementById('forecastGrid');
+    const badge = document.getElementById('forecastDayCount');
     if (!grid) return;
+    if (badge) badge.textContent = `${days.length} days`;
     grid.innerHTML = '';
     days.forEach((day, i) => {
         const name = i === 0 ? 'Today' : getDayName(day.date);
-        const rainChance = day.day.daily_chance_of_rain || 0;
+        const rain = day.day.daily_chance_of_rain || 0;
         const card = document.createElement('div');
         card.className = 'forecast-card';
         card.innerHTML = `
             <div class="forecast-day">${name}</div>
-            <div class="forecast-icon">${getWeatherIcon(day.day.condition.text)}</div>
+            <div class="forecast-weather-icon">${getWeatherLucideIcon(day.day.condition.text, 32)}</div>
             <div class="forecast-temp">
-                <span class="temp-high">${tempConvert(day.day.maxtemp_c)}°</span>
-                <span class="temp-low">${tempConvert(day.day.mintemp_c)}°</span>
+                <span class="temp-high">${tc(day.day.maxtemp_c)}°</span>
+                <span class="temp-low">${tc(day.day.mintemp_c)}°</span>
             </div>
             <div class="forecast-condition">${day.day.condition.text}</div>
-            <div class="forecast-rain">
-                💧 ${rainChance}%
-                <div class="rain-bar"><div class="rain-fill" style="width:${rainChance}%"></div></div>
-            </div>
+            ${rain > 0 ? `<div class="forecast-rain">${rain}% <div class="rain-bar"><div class="rain-fill" style="width:${rain}%"></div></div></div>` : ''}
         `;
-        card.addEventListener('click', () => {
-            showNotification(`📅 ${name}: ${day.day.condition.text} (H: ${tempConvert(day.day.maxtemp_c)}°, L: ${tempConvert(day.day.mintemp_c)}°)`, 'info');
-        });
+        card.addEventListener('click', () => toast(`${name}: ${day.day.condition.text} — ${tc(day.day.maxtemp_c)}°/${tc(day.day.mintemp_c)}°`, 'info'));
         grid.appendChild(card);
     });
+    reinitIcons();
 }
 
-// ========== 13. HOURLY FORECAST (Multi-day) ==========
+// ---- Hourly ----
 function initHourlyTabs() {
-    document.getElementById('hourlyTabs')?.addEventListener('click', (e) => {
-        if (e.target.classList.contains('hourly-tab')) {
-            document.querySelectorAll('.hourly-tab').forEach(t => t.classList.remove('active'));
-            e.target.classList.add('active');
-            state.selectedHourlyDay = parseInt(e.target.dataset.day);
-            if (state.currentData) updateHourlyForecast(state.currentData, state.selectedHourlyDay);
-        }
+    document.getElementById('hourlyTabs')?.addEventListener('click', e => {
+        if (!e.target.classList.contains('tab')) return;
+        document.querySelectorAll('#hourlyTabs .tab').forEach(t => t.classList.remove('active'));
+        e.target.classList.add('active');
+        state.selectedHourlyDay = parseInt(e.target.dataset.day);
+        if (state.currentData) updateHourly(state.currentData, state.selectedHourlyDay);
     });
 }
-
-function updateHourlyForecast(data, dayIndex = 0) {
+function updateHourly(data, dayIdx = 0) {
     const scroll = document.getElementById('hourlyScroll');
     if (!scroll) return;
     scroll.innerHTML = '';
-
-    const forecastDay = data.forecast.forecastday[dayIndex];
+    const forecastDay = data.forecast.forecastday[dayIdx];
     if (!forecastDay) return;
-
-    const currentHour = new Date().getHours();
-    const hours = forecastDay.hour;
-
-    hours.forEach((hour, idx) => {
-        // For today, skip past hours
-        if (dayIndex === 0 && idx < currentHour) return;
-
+    const nowHr = new Date().getHours();
+    forecastDay.hour.forEach((h, idx) => {
+        if (dayIdx === 0 && idx < nowHr) return;
+        const isNow = dayIdx === 0 && idx === nowHr;
+        const timeLabel = isNow ? 'Now' : formatTime(h.time.split(' ')[1]);
+        const rain = h.chance_of_rain || 0;
         const card = document.createElement('div');
-        card.className = 'hourly-card';
-        const timeLabel = (dayIndex === 0 && idx === currentHour) ? 'Now' : formatTime(hour.time.split(' ')[1]);
-        const rainChance = hour.chance_of_rain || 0;
+        card.className = 'hourly-card' + (isNow ? ' now' : '');
         card.innerHTML = `
             <div class="hour-time">${timeLabel}</div>
-            <div class="hour-icon">${getWeatherIcon(hour.condition.text)}</div>
-            <div class="hour-temp">${tempConvert(hour.temp_c)}°</div>
-            ${rainChance > 0 ? `<div class="hour-rain">💧${rainChance}%</div>` : ''}
+            <div class="hour-weather-icon">${getWeatherLucideIcon(h.condition.text, 24)}</div>
+            <div class="hour-temp">${tc(h.temp_c)}°</div>
+            ${rain > 0 ? `<div class="hour-rain">${rain}%</div>` : ''}
         `;
-        card.addEventListener('click', () => {
-            showNotification(`⏰ ${timeLabel}: ${tempConvert(hour.temp_c)}${tempLabel()} — ${hour.condition.text}`, 'info');
-        });
+        card.addEventListener('click', () => toast(`${timeLabel}: ${tc(h.temp_c)}${tl()} — ${h.condition.text}`, 'info'));
         scroll.appendChild(card);
     });
+    reinitIcons();
 }
 
-// ========== 14. TEMPERATURE CHART ==========
-function drawTemperatureChart(data) {
+// ---- Temperature Chart ----
+function drawChart(data) {
     const canvas = document.getElementById('tempChart');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.parentElement.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = 220 * dpr;
-    canvas.style.width = rect.width + 'px';
-    canvas.style.height = '220px';
+    const W = canvas.parentElement.offsetWidth;
+    const H = 200;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
     ctx.scale(dpr, dpr);
-    const W = rect.width, H = 220;
 
-    // Get hourly data for today
     const hours = data.forecast.forecastday[0]?.hour;
     if (!hours) return;
-
-    const temps = hours.map(h => tempConvert(h.temp_c));
-    const minT = Math.min(...temps) - 3;
-    const maxT = Math.max(...temps) + 3;
-    const range = maxT - minT || 1;
+    const temps = hours.map(h => tc(h.temp_c));
+    const min = Math.min(...temps) - 2, max = Math.max(...temps) + 2;
+    const range = max - min || 1;
+    const dark = state.darkMode;
+    const pad = { t: 24, r: 16, b: 28, l: 36 };
+    const cW = W - pad.l - pad.r, cH = H - pad.t - pad.b;
 
     ctx.clearRect(0, 0, W, H);
-    const isDark = state.darkMode;
-    const pad = { top: 30, right: 20, bottom: 35, left: 40 };
-    const cW = W - pad.left - pad.right;
-    const cH = H - pad.top - pad.bottom;
 
-    // Grid lines
-    ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
-    ctx.lineWidth = 1;
+    // Grid
     for (let i = 0; i <= 4; i++) {
-        const y = pad.top + (cH / 4) * i;
-        ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
-        ctx.fillStyle = isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)';
-        ctx.font = '11px "JetBrains Mono", monospace';
+        const y = pad.t + (cH / 4) * i;
+        ctx.strokeStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+        ctx.fillStyle = dark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)';
+        ctx.font = '10px "JetBrains Mono"';
         ctx.textAlign = 'right';
-        ctx.fillText(Math.round(maxT - (range / 4) * i) + '°', pad.left - 8, y + 4);
+        ctx.fillText(Math.round(max - (range / 4) * i) + '°', pad.l - 6, y + 3);
     }
 
     // X labels
-    ctx.fillStyle = isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)';
     ctx.textAlign = 'center';
-    for (let i = 0; i < 24; i += 3) {
-        const x = pad.left + (cW / 23) * i;
-        ctx.fillText(`${i}:00`, x, H - 8);
+    for (let i = 0; i < 24; i += 4) {
+        ctx.fillText(`${i}h`, pad.l + (cW / 23) * i, H - 6);
     }
 
-    // Gradient fill
-    const points = temps.map((t, i) => ({
-        x: pad.left + (cW / 23) * i,
-        y: pad.top + cH - ((t - minT) / range) * cH
+    const pts = temps.map((t, i) => ({
+        x: pad.l + (cW / 23) * i,
+        y: pad.t + cH - ((t - min) / range) * cH
     }));
 
-    const grad = ctx.createLinearGradient(0, pad.top, 0, H - pad.bottom);
-    grad.addColorStop(0, 'rgba(0, 82, 255, 0.15)');
-    grad.addColorStop(1, 'rgba(0, 82, 255, 0.01)');
-
+    // Fill
+    const grd = ctx.createLinearGradient(0, pad.t, 0, H - pad.b);
+    grd.addColorStop(0, 'rgba(37, 99, 235, 0.12)');
+    grd.addColorStop(1, 'rgba(37, 99, 235, 0.01)');
     ctx.beginPath();
-    ctx.moveTo(points[0].x, H - pad.bottom);
-    points.forEach((p, i) => {
-        if (i === 0) ctx.lineTo(p.x, p.y);
-        else {
-            const prev = points[i - 1];
-            const cpx = (prev.x + p.x) / 2;
-            ctx.bezierCurveTo(cpx, prev.y, cpx, p.y, p.x, p.y);
-        }
+    ctx.moveTo(pts[0].x, H - pad.b);
+    pts.forEach((p, i) => {
+        if (i === 0) { ctx.lineTo(p.x, p.y); return; }
+        const cp = (pts[i-1].x + p.x) / 2;
+        ctx.bezierCurveTo(cp, pts[i-1].y, cp, p.y, p.x, p.y);
     });
-    ctx.lineTo(points[points.length - 1].x, H - pad.bottom);
+    ctx.lineTo(pts[pts.length - 1].x, H - pad.b);
     ctx.closePath();
-    ctx.fillStyle = grad;
+    ctx.fillStyle = grd;
     ctx.fill();
 
     // Line
-    const lineGrad = ctx.createLinearGradient(pad.left, 0, W - pad.right, 0);
-    lineGrad.addColorStop(0, '#0052FF');
-    lineGrad.addColorStop(1, '#4D7CFF');
-    ctx.strokeStyle = lineGrad;
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    points.forEach((p, i) => {
-        if (i === 0) ctx.moveTo(p.x, p.y);
-        else {
-            const prev = points[i - 1];
-            const cpx = (prev.x + p.x) / 2;
-            ctx.bezierCurveTo(cpx, prev.y, cpx, p.y, p.x, p.y);
-        }
+    pts.forEach((p, i) => {
+        if (i === 0) { ctx.moveTo(p.x, p.y); return; }
+        const cp = (pts[i-1].x + p.x) / 2;
+        ctx.bezierCurveTo(cp, pts[i-1].y, cp, p.y, p.x, p.y);
     });
     ctx.stroke();
 
-    // Current hour dot
-    const nowIdx = new Date().getHours();
-    if (nowIdx < points.length) {
-        const p = points[nowIdx];
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = '#0052FF';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-        ctx.fillStyle = '#fff';
-        ctx.fill();
-        // Label
-        ctx.fillStyle = isDark ? '#F1F5F9' : '#0F172A';
-        ctx.font = 'bold 12px "Inter", sans-serif';
+    // Now dot
+    const now = new Date().getHours();
+    if (now < pts.length) {
+        const p = pts[now];
+        ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#2563eb'; ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+        ctx.fillStyle = dark ? '#181b28' : '#fff'; ctx.fill();
+        ctx.fillStyle = dark ? '#e5e7eb' : '#111827';
+        ctx.font = 'bold 11px Inter';
         ctx.textAlign = 'center';
-        ctx.fillText(`${temps[nowIdx]}°`, p.x, p.y - 14);
+        ctx.fillText(`${temps[now]}°`, p.x, p.y - 12);
     }
 }
 
-// ========== 15. WIND COMPASS ==========
-function updateWindCompass(data) {
-    const arrow = document.getElementById('windArrow');
+// ---- Wind Compass ----
+function updateWind(data) {
     const c = data.current;
+    const arrow = document.getElementById('windArrow');
     if (arrow) arrow.setAttribute('transform', `rotate(${c.wind_degree}, 100, 100)`);
-    const speedEl = document.getElementById('windSpeedDetail');
-    const dirEl = document.getElementById('windDirDetail');
-    const gustEl = document.getElementById('windGustDetail');
-    if (speedEl) speedEl.textContent = `${Math.round(c.wind_kph)} km/h`;
-    if (dirEl) dirEl.textContent = `${c.wind_degree}° ${c.wind_dir}`;
-    if (gustEl) gustEl.textContent = `Gusts: ${Math.round(c.gust_kph)} km/h`;
+    const s = document.getElementById('windSpeedDetail');
+    const d = document.getElementById('windDirDetail');
+    const g = document.getElementById('windGustDetail');
+    if (s) s.textContent = `${Math.round(c.wind_kph)} km/h`;
+    if (d) d.textContent = `${c.wind_degree}° ${c.wind_dir}`;
+    if (g) g.textContent = `Gusts: ${Math.round(c.gust_kph)} km/h`;
 }
 
-// ========== 16. SUNRISE/SUNSET ARC ==========
-function updateSunriseArc(data) {
+// ---- Sunrise Arc ----
+function updateSunArc(data) {
     const astro = data.forecast.forecastday[0].astro;
-    document.getElementById('sunriseLabel')?.setAttribute('textContent', astro.sunrise);
-    document.getElementById('sunsetLabel')?.setAttribute('textContent', astro.sunset);
-    // Fix: use textContent directly
-    const srLabel = document.getElementById('sunriseLabel');
-    const ssLabel = document.getElementById('sunsetLabel');
-    if (srLabel) srLabel.textContent = astro.sunrise;
-    if (ssLabel) ssLabel.textContent = astro.sunset;
+    const srEl = document.getElementById('sunriseLabel');
+    const ssEl = document.getElementById('sunsetLabel');
+    if (srEl) srEl.textContent = astro.sunrise;
+    if (ssEl) ssEl.textContent = astro.sunset;
 
-    // Calculate sun progress
     const now = new Date();
     const today = now.toISOString().split('T')[0];
     const sunrise = new Date(`${today} ${astro.sunrise}`);
     const sunset = new Date(`${today} ${astro.sunset}`);
-    const totalDayMs = sunset - sunrise;
-    const elapsedMs = now - sunrise;
-    let progress = Math.max(0, Math.min(1, elapsedMs / totalDayMs));
+    const total = sunset - sunrise;
+    const elapsed = now - sunrise;
+    const progress = Math.max(0, Math.min(1, elapsed / total));
 
-    // Duration
-    const durationH = Math.floor(totalDayMs / 3600000);
-    const durationM = Math.floor((totalDayMs % 3600000) / 60000);
-    const durEl = document.getElementById('dayDuration');
-    if (durEl) durEl.textContent = `${durationH}h ${durationM}m`;
+    const dur = document.getElementById('dayDuration');
+    if (dur) dur.textContent = `${Math.floor(total/3600000)}h ${Math.floor((total%3600000)/60000)}m`;
 
-    // Arc animation
     const arc = document.getElementById('sunProgressArc');
     const dot = document.getElementById('sunDot');
-    if (arc) {
-        const totalLen = 345;
-        arc.setAttribute('stroke-dashoffset', totalLen * (1 - progress));
-    }
+    if (arc) arc.setAttribute('stroke-dashoffset', 345 * (1 - progress));
     if (dot) {
-        // Position on arc: parametric
         const angle = Math.PI * (1 - progress);
-        const cx = 130 + 110 * Math.cos(angle);
-        const cy = 130 - 110 * Math.sin(angle);
-        dot.setAttribute('cx', cx);
-        dot.setAttribute('cy', cy);
-        dot.setAttribute('fill', progress > 0 && progress < 1 ? '#FFB347' : '#94A3B8');
+        dot.setAttribute('cx', 130 + 110 * Math.cos(angle));
+        dot.setAttribute('cy', 130 - 110 * Math.sin(angle));
+        dot.setAttribute('fill', progress > 0 && progress < 1 ? '#f59e0b' : '#94a3b8');
     }
 }
 
-// ========== 17. UV EXPOSURE TIMER ==========
-function updateUVTimer(data) {
+// ---- UV Timer ----
+function updateUV(data) {
     const uv = data.current.uv;
-    const desc = getUVDescription(uv);
-    document.getElementById('uvIndexValue')?.replaceChildren(document.createTextNode(uv));
-    const descEl = document.getElementById('uvIndexDesc');
-    if (descEl) descEl.textContent = desc;
-
-    // UV arc fill
-    const arcFill = document.getElementById('uvArcFill');
-    if (arcFill) {
-        const maxUV = 12;
-        const pct = Math.min(uv / maxUV, 1);
-        const totalLen = 157;
-        arcFill.setAttribute('stroke-dashoffset', totalLen * (1 - pct));
-    }
-
-    // Time to burn calculation (fair skin, SPF 0)
-    // Approximate: burn time (min) ≈ 200 / (UV * skin_factor)
-    const timerEl = document.getElementById('uvTimerValue');
-    if (timerEl) {
-        if (uv <= 0) { timerEl.textContent = 'N/A'; return; }
-        const burnMin = Math.round(200 / (uv * 2.5)); // fair skin factor ~2.5
-        if (burnMin >= 60) {
-            timerEl.textContent = `${Math.floor(burnMin/60)}h ${burnMin%60}m`;
-        } else {
-            timerEl.textContent = `${burnMin} min`;
-        }
+    const val = document.getElementById('uvIndexValue');
+    const desc = document.getElementById('uvIndexDesc');
+    const fill = document.getElementById('uvArcFill');
+    const timer = document.getElementById('uvTimerValue');
+    if (val) val.textContent = uv;
+    if (desc) desc.textContent = getUVDesc(uv);
+    if (fill) fill.setAttribute('stroke-dashoffset', 157 * (1 - Math.min(uv / 12, 1)));
+    if (timer) {
+        if (uv <= 0) { timer.textContent = 'N/A'; return; }
+        const burn = Math.round(200 / (uv * 2.5));
+        timer.textContent = burn >= 60 ? `${Math.floor(burn/60)}h ${burn%60}m` : `${burn} min`;
     }
 }
 
-// ========== 18. DETAIL ROW ==========
-function updateDetailRow(data) {
-    updateWindCompass(data);
-    updateSunriseArc(data);
-    updateUVTimer(data);
+function updateDetails(data) { updateWind(data); updateSunArc(data); updateUV(data); }
+
+// ---- Moon & AQI ----
+function updateMoonAqi(data) {
+    const astro = data.forecast.forecastday[0].astro;
+    const moonEl = document.getElementById('moonIcon');
+    const phaseEl = document.querySelector('.moon-phase');
+    const illumEl = document.querySelector('.moon-illum');
+    if (moonEl) moonEl.textContent = moonPhaseIcons[astro.moon_phase] || '\u{1F313}';
+    if (phaseEl) phaseEl.textContent = astro.moon_phase;
+    if (illumEl) illumEl.textContent = `${astro.moon_illumination}% illuminated`;
+
+    const c = data.current;
+    if (c.air_quality) {
+        const aqi = c.air_quality['us-epa-index'] || 1;
+        const descs = ['Good','Moderate','Sensitive','Unhealthy','Very Unhealthy','Hazardous'];
+        document.querySelector('.aqi-number')?.replaceChildren(document.createTextNode(aqi));
+        const st = document.querySelector('.aqi-status');
+        if (st) st.textContent = descs[aqi-1] || 'Good';
+        const fill = document.querySelector('.aqi-fill');
+        if (fill) fill.style.width = `${Math.min((aqi/6)*100, 100)}%`;
+    }
 }
 
-// ========== 19. WEATHER ALERTS ==========
-function updateWeatherAlerts(data) {
+// ---- Alerts ----
+function updateAlerts(data) {
     const section = document.getElementById('alertsSection');
     if (!section) return;
     const alerts = data.alerts?.alert || [];
-    if (alerts.length === 0) { section.style.display = 'none'; return; }
+    if (!alerts.length) { section.style.display = 'none'; return; }
     section.style.display = 'block';
     section.innerHTML = alerts.map(a => `
         <div class="alert-banner">
-            <div class="alert-icon">⚠️</div>
-            <div class="alert-content">
+            <i data-lucide="alert-triangle" style="width:20px;height:20px;flex-shrink:0"></i>
+            <div class="alert-body">
                 <div class="alert-title">${a.headline || a.event || 'Weather Alert'}</div>
                 <div class="alert-desc">${(a.desc || a.instruction || 'Stay safe.').substring(0, 200)}</div>
             </div>
-            <button class="alert-dismiss" onclick="this.parentElement.remove()">&times;</button>
+            <button class="alert-dismiss" onclick="this.parentElement.remove()"><i data-lucide="x" style="width:16px;height:16px"></i></button>
         </div>
     `).join('');
+    reinitIcons();
 }
 
-// ========== 20. CLOTHING SUGGESTIONS ==========
-function updateClothingSuggestion(data) {
-    const c = data.current;
-    const tempC = c.temp_c;
-    const condition = c.condition.text.toLowerCase();
+// ---- Clothing ----
+function updateClothing(data) {
+    const c = data.current, t = c.temp_c, cond = c.condition.text.toLowerCase();
     const el = document.getElementById('clothingSuggestion');
     if (!el) return;
-
-    let icon = '👕', text = '';
-    if (condition.includes('rain') || condition.includes('drizzle')) {
-        icon = '☂️'; text = 'Bring an umbrella! Waterproof jacket recommended.';
-    } else if (condition.includes('snow') || condition.includes('blizzard')) {
-        icon = '🧥'; text = 'Heavy coat, gloves, and warm boots needed.';
-    } else if (tempC <= 0) {
-        icon = '🧤'; text = 'Extremely cold — wear heavy layers, hat, and gloves.';
-    } else if (tempC <= 10) {
-        icon = '🧥'; text = 'Chilly weather — a warm jacket is recommended.';
-    } else if (tempC <= 18) {
-        icon = '🧣'; text = 'Cool weather — a light jacket or sweater works well.';
-    } else if (tempC <= 25) {
-        icon = '👕'; text = 'Comfortable weather — casual clothing is perfect.';
-    } else if (tempC <= 32) {
-        icon = '🩳'; text = 'Warm weather — light clothing, stay hydrated!';
-    } else {
-        icon = '🥵'; text = 'Very hot — minimal clothing, sunscreen essential!';
-    }
-    if (c.uv >= 6) text += ' ☀️ Sunscreen recommended.';
-
-    el.querySelector('.clothing-icon').textContent = icon;
+    let text = '';
+    if (cond.includes('rain') || cond.includes('drizzle')) text = 'Bring an umbrella. Waterproof jacket recommended.';
+    else if (cond.includes('snow')) text = 'Heavy coat, gloves, and warm boots needed.';
+    else if (t <= 0) text = 'Extremely cold — heavy layers, hat, and gloves.';
+    else if (t <= 10) text = 'Cold — a warm jacket is recommended.';
+    else if (t <= 18) text = 'Cool — a light jacket or sweater.';
+    else if (t <= 25) text = 'Comfortable — casual clothing works.';
+    else if (t <= 32) text = 'Warm — light clothing, stay hydrated.';
+    else text = 'Very hot — minimal clothing, drink water.';
+    if (c.uv >= 6) text += ' Apply sunscreen.';
     el.querySelector('.clothing-text').textContent = text;
 }
 
-// ========== 21. POLLEN INDEX ==========
-function updatePollenIndex(data) {
+// ---- Pollen ----
+function updatePollen(data) {
     const c = data.current;
     const fill = document.getElementById('pollenFill');
     const label = document.getElementById('pollenLabel');
     const tips = document.getElementById('pollenTips');
-    if (!fill || !label || !tips) return;
-
-    // Estimate pollen from conditions (API doesn't provide pollen on free tier)
-    const temp = c.temp_c;
-    const humidity = c.humidity;
-    const wind = c.wind_kph;
+    if (!fill) return;
     let score = 0;
-    if (temp > 15 && temp < 35) score += 30;
-    if (humidity < 60) score += 25;
-    if (wind > 10 && wind < 30) score += 20;
+    if (c.temp_c > 15 && c.temp_c < 35) score += 30;
+    if (c.humidity < 60) score += 25;
+    if (c.wind_kph > 10 && c.wind_kph < 30) score += 20;
     if (!c.condition.text.toLowerCase().includes('rain')) score += 25;
     score = Math.min(score, 100);
-
     fill.style.width = score + '%';
-    if (score < 30) {
-        label.textContent = '🟢 Low';
-        tips.textContent = 'Great day for outdoor activities. Low pollen expected.';
-    } else if (score < 60) {
-        label.textContent = '🟡 Moderate';
-        tips.textContent = 'Some pollen. Consider antihistamines if sensitive.';
-    } else if (score < 80) {
-        label.textContent = '🟠 High';
-        tips.textContent = 'High pollen likely. Limit outdoor exposure, keep windows closed.';
-    } else {
-        label.textContent = '🔴 Very High';
-        tips.textContent = 'Very high pollen. Stay indoors if allergic, use air purifiers.';
-    }
+    if (score < 30) { label.textContent = 'Low'; tips.textContent = 'Good day for outdoor activities.'; }
+    else if (score < 60) { label.textContent = 'Moderate'; tips.textContent = 'Consider antihistamines if sensitive.'; }
+    else if (score < 80) { label.textContent = 'High'; tips.textContent = 'Limit outdoor exposure. Keep windows closed.'; }
+    else { label.textContent = 'Very High'; tips.textContent = 'Stay indoors if allergic. Use air purifiers.'; }
 }
 
-// ========== 22. HISTORICAL WEATHER ==========
-function updateHistoricalWeather(data) {
+// ---- History ----
+function updateHistory(data) {
     const tempEl = document.getElementById('historyTemp');
     const condEl = document.getElementById('historyCondition');
     const diffEl = document.getElementById('historyDiff');
-    if (!tempEl || !condEl || !diffEl) return;
-
-    // Use forecast average as a proxy since history API may be paid
-    // Estimate: last year same day ≈ current day avg ± random small offset
+    if (!tempEl) return;
     const todayAvg = data.forecast.forecastday[0]?.day;
     if (!todayAvg) return;
-
-    const avgTemp = (todayAvg.maxtemp_c + todayAvg.mintemp_c) / 2;
-    // Simulated historical offset between -3 and +3 degrees
-    const seed = new Date().getDate() * 7 + new Date().getMonth() * 13;
-    const offset = ((seed % 7) - 3);
-    const historicalTemp = avgTemp + offset;
-
-    tempEl.textContent = `${tempConvert(historicalTemp)}${tempLabel()}`;
+    const avg = (todayAvg.maxtemp_c + todayAvg.mintemp_c) / 2;
+    const offset = ((new Date().getDate() * 7 + new Date().getMonth() * 13) % 7) - 3;
+    const hist = avg + offset;
+    tempEl.textContent = `${tc(hist)}${tl()}`;
     condEl.textContent = todayAvg.condition.text;
-
-    const diff = Math.round(avgTemp - historicalTemp);
-    if (diff > 0) {
-        diffEl.textContent = `${diff}° warmer now`;
-        diffEl.className = 'history-diff warmer';
-    } else if (diff < 0) {
-        diffEl.textContent = `${Math.abs(diff)}° cooler now`;
-        diffEl.className = 'history-diff cooler';
-    } else {
-        diffEl.textContent = 'Same as last year';
-        diffEl.className = 'history-diff same';
-    }
+    const diff = Math.round(avg - hist);
+    if (diff > 0) { diffEl.textContent = `${diff}° warmer`; diffEl.className = 'history-diff warmer'; }
+    else if (diff < 0) { diffEl.textContent = `${Math.abs(diff)}° cooler`; diffEl.className = 'history-diff cooler'; }
+    else { diffEl.textContent = 'Same'; diffEl.className = 'history-diff same'; }
 }
 
-// ========== 23. ADDITIONAL INFO ==========
-function updateAdditionalInfo(data) {
-    const astro = data.forecast.forecastday[0].astro;
-    const moonPhases = {
-        'New Moon':'🌑','Waxing Crescent':'🌒','First Quarter':'🌓',
-        'Waxing Gibbous':'🌔','Full Moon':'🌕','Waning Gibbous':'🌖',
-        'Last Quarter':'🌗','Waning Crescent':'🌘'
-    };
-    const moonEl = document.querySelector('.moon-display');
-    const moonInfo = document.querySelector('.moon-info');
-    const moonDetail = document.querySelector('.moon-detail');
-    if (moonEl) moonEl.textContent = moonPhases[astro.moon_phase] || '🌓';
-    if (moonInfo) moonInfo.textContent = astro.moon_phase;
-    if (moonDetail) moonDetail.textContent = `Illumination: ${astro.moon_illumination}%`;
-}
-
-// ========== 24. WEATHER MAP ==========
-function updateWeatherMap(data) {
+// ---- Map ----
+function updateMap(data) {
     const iframe = document.getElementById('weatherMapIframe');
     if (!iframe) return;
-    const lat = data.location.lat;
-    const lon = data.location.lon;
-    iframe.src = `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=8&overlay=rain&product=ecmwf&level=surface&lat=${lat}&lon=${lon}`;
+    iframe.src = `https://embed.windy.com/embed.html?type=map&location=coordinates&metricRain=default&metricTemp=default&metricWind=default&zoom=8&overlay=rain&product=ecmwf&level=surface&lat=${data.location.lat}&lon=${data.location.lon}`;
 }
 
-// ========== 25. WEATHER COMPARISON ==========
+// ---- Compare ----
 function initCompare() {
-    document.getElementById('compareBtn')?.addEventListener('click', async () => {
-        const input = document.getElementById('compareInput');
-        const city = input?.value.trim();
-        if (!city) return showNotification('⚠️ Enter a city to compare', 'warning');
-        try {
-            const resp = await fetch(
-                `https://api.weatherapi.com/v1/current.json?key=${CONFIG.API_KEY}&q=${encodeURIComponent(city)}&aqi=no`
-            );
-            if (!resp.ok) throw new Error('City not found');
-            state.compareData = await resp.json();
-            updateCompareDisplay();
-            showNotification(`📊 Comparing with ${state.compareData.location.name}`, 'success');
-        } catch (e) {
-            showNotification(`❌ ${e.message}`, 'error');
-        }
-    });
-    document.getElementById('compareInput')?.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') document.getElementById('compareBtn')?.click();
-    });
+    document.getElementById('compareBtn')?.addEventListener('click', doCompare);
+    document.getElementById('compareInput')?.addEventListener('keypress', e => { if (e.key === 'Enter') doCompare(); });
 }
-
-function updateCompareDisplay() {
+async function doCompare() {
+    const city = document.getElementById('compareInput')?.value.trim();
+    if (!city) return toast('Enter a city to compare', 'warning');
+    try {
+        const r = await fetch(`https://api.weatherapi.com/v1/current.json?key=${CONFIG.API_KEY}&q=${encodeURIComponent(city)}&aqi=no`);
+        if (!r.ok) throw new Error('City not found');
+        state.compareData = await r.json();
+        updateCompare();
+        toast(`Comparing with ${state.compareData.location.name}`, 'success');
+    } catch (e) { toast(e.message, 'error'); }
+}
+function updateCompare() {
     if (!state.currentData) return;
-    const cA = state.currentData.current;
-    const lA = state.currentData.location;
+    const cA = state.currentData.current, lA = state.currentData.location;
     const cardA = document.getElementById('compareCardA');
     if (cardA) {
         cardA.querySelector('.compare-city').textContent = lA.name;
-        cardA.querySelector('.compare-temp').textContent = `${tempConvert(cA.temp_c)}°`;
-        cardA.querySelector('.compare-icon').textContent = getWeatherIcon(cA.condition.text);
-        cardA.querySelector('.compare-condition').textContent = cA.condition.text;
+        cardA.querySelector('.compare-temp').textContent = `${tc(cA.temp_c)}°`;
+        const icA = document.getElementById('compareIconA');
+        if (icA) { icA.innerHTML = getWeatherLucideIcon(cA.condition.text, 40); }
+        cardA.querySelector('.compare-cond').textContent = cA.condition.text;
         cardA.querySelector('.compare-stats').innerHTML = `
-            <div><span>💧</span> ${cA.humidity}%</div>
-            <div><span>🌬️</span> ${Math.round(cA.wind_kph)} km/h</div>
-            <div><span>☀️</span> UV ${cA.uv}</div>
-        `;
+            <span><i data-lucide="droplets" style="width:14px;height:14px"></i> ${cA.humidity}%</span>
+            <span><i data-lucide="wind" style="width:14px;height:14px"></i> ${Math.round(cA.wind_kph)}</span>
+            <span><i data-lucide="sun" style="width:14px;height:14px"></i> UV ${cA.uv}</span>`;
     }
     if (state.compareData) {
-        const cB = state.compareData.current;
-        const lB = state.compareData.location;
+        const cB = state.compareData.current, lB = state.compareData.location;
         const cardB = document.getElementById('compareCardB');
         if (cardB) {
             cardB.querySelector('.compare-city').textContent = lB.name;
-            cardB.querySelector('.compare-temp').textContent = `${tempConvert(cB.temp_c)}°`;
-            cardB.querySelector('.compare-icon').textContent = getWeatherIcon(cB.condition.text);
-            cardB.querySelector('.compare-condition').textContent = cB.condition.text;
+            cardB.querySelector('.compare-temp').textContent = `${tc(cB.temp_c)}°`;
+            const icB = document.getElementById('compareIconB');
+            if (icB) { icB.innerHTML = getWeatherLucideIcon(cB.condition.text, 40); }
+            cardB.querySelector('.compare-cond').textContent = cB.condition.text;
             cardB.querySelector('.compare-stats').innerHTML = `
-                <div><span>💧</span> ${cB.humidity}%</div>
-                <div><span>🌬️</span> ${Math.round(cB.wind_kph)} km/h</div>
-                <div><span>☀️</span> UV ${cB.uv}</div>
-            `;
+                <span><i data-lucide="droplets" style="width:14px;height:14px"></i> ${cB.humidity}%</span>
+                <span><i data-lucide="wind" style="width:14px;height:14px"></i> ${Math.round(cB.wind_kph)}</span>
+                <span><i data-lucide="sun" style="width:14px;height:14px"></i> UV ${cB.uv}</span>`;
         }
     }
+    reinitIcons();
 }
 
-// ========== 26. DYNAMIC BACKGROUNDS ==========
-function updateDynamicBackground(data) {
-    const condition = data.current.condition.text.toLowerCase();
-    const hour = new Date().getHours();
-    const isNight = hour < 6 || hour > 19;
-
-    document.body.classList.remove('weather-bg-sunny', 'weather-bg-rainy', 'weather-bg-cloudy', 'weather-bg-night');
-
-    if (isNight) {
-        document.body.classList.add('weather-bg-night');
-    } else if (condition.includes('rain') || condition.includes('drizzle') || condition.includes('thunder')) {
-        document.body.classList.add('weather-bg-rainy');
-    } else if (condition.includes('cloud') || condition.includes('overcast') || condition.includes('mist') || condition.includes('fog')) {
-        document.body.classList.add('weather-bg-cloudy');
-    } else {
-        document.body.classList.add('weather-bg-sunny');
-    }
+// ---- Dynamic Background ----
+function updateBg(data) {
+    const cond = data.current.condition.text.toLowerCase();
+    const hr = new Date().getHours();
+    document.body.classList.remove('bg-sunny','bg-rainy','bg-cloudy','bg-night');
+    if (hr < 6 || hr > 19) document.body.classList.add('bg-night');
+    else if (cond.includes('rain') || cond.includes('drizzle') || cond.includes('thunder')) document.body.classList.add('bg-rainy');
+    else if (cond.includes('cloud') || cond.includes('overcast') || cond.includes('fog')) document.body.classList.add('bg-cloudy');
+    else document.body.classList.add('bg-sunny');
 }
 
-// ========== 27. SHARE WEATHER ==========
+// ---- Share ----
 function initShare() {
     document.getElementById('shareFab')?.addEventListener('click', shareWeather);
 }
-
 function shareWeather() {
-    if (!state.currentData) return showNotification('⚠️ No weather data to share', 'warning');
-    const c = state.currentData.current;
-    const l = state.currentData.location;
-    const text = `🌤️ Weather in ${l.name}, ${l.country}\n🌡️ ${tempConvert(c.temp_c)}${tempLabel()} — ${c.condition.text}\n💧 Humidity: ${c.humidity}%\n🌬️ Wind: ${Math.round(c.wind_kph)} km/h\n☀️ UV: ${c.uv}\n\nShared from Weather Dashboard`;
-
-    if (navigator.share) {
-        navigator.share({ title: `Weather in ${l.name}`, text }).catch(() => {});
-    } else {
-        navigator.clipboard?.writeText(text).then(() => {
-            showNotification('📋 Weather info copied to clipboard!', 'success');
-        }).catch(() => {
-            showNotification('❌ Could not copy', 'error');
-        });
-    }
+    if (!state.currentData) return toast('No data to share', 'warning');
+    const c = state.currentData.current, l = state.currentData.location;
+    const text = `Weather in ${l.name}, ${l.country}\n${tc(c.temp_c)}${tl()} — ${c.condition.text}\nHumidity: ${c.humidity}%\nWind: ${Math.round(c.wind_kph)} km/h\nUV: ${c.uv}`;
+    if (navigator.share) navigator.share({ title: `Weather — ${l.name}`, text }).catch(() => {});
+    else navigator.clipboard?.writeText(text).then(() => toast('Copied to clipboard', 'success'));
 }
 
-// ========== 28. KEYBOARD SHORTCUTS ==========
-function initKeyboardShortcuts() {
-    document.getElementById('shortcutsBtn')?.addEventListener('click', () => toggleShortcutsModal(true));
-    document.getElementById('shortcutsClose')?.addEventListener('click', () => toggleShortcutsModal(false));
-
-    document.addEventListener('keydown', (e) => {
-        // Don't fire when typing in inputs
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
-            if (e.key === 'Escape') e.target.blur();
-            return;
-        }
-
-        switch (e.key.toLowerCase()) {
-            case '/':
-                e.preventDefault();
-                document.getElementById('searchInput')?.focus();
-                break;
-            case 'r':
-                e.preventDefault();
-                refreshWeather();
-                break;
-            case 'd':
-                e.preventDefault();
-                toggleDarkMode();
-                break;
-            case 'u':
-                e.preventDefault();
-                toggleUnit();
-                break;
-            case 'l':
-                e.preventDefault();
-                requestGeolocation();
-                break;
-            case 'f':
-                e.preventDefault();
-                toggleFavorite();
-                break;
-            case 's':
-                e.preventDefault();
-                shareWeather();
-                break;
-            case '?':
-                e.preventDefault();
-                toggleShortcutsModal(true);
-                break;
-            case 'escape':
-                toggleShortcutsModal(false);
-                closeMobileSidebar();
-                break;
-            case '1': case '2': case '3': case '4': case '5':
-                e.preventDefault();
-                const navItems = document.querySelectorAll('.nav-item');
-                const idx = parseInt(e.key) - 1;
-                if (navItems[idx]) navItems[idx].click();
-                break;
-        }
+// ---- Keyboard Shortcuts ----
+function initKeys() {
+    document.getElementById('shortcutsBtn')?.addEventListener('click', () => toggleModal(true));
+    document.getElementById('shortcutsClose')?.addEventListener('click', () => toggleModal(false));
+    document.addEventListener('keydown', e => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') { if (e.key === 'Escape') e.target.blur(); return; }
+        const k = e.key.toLowerCase();
+        if (k === '/') { e.preventDefault(); document.getElementById('searchInput')?.focus(); }
+        else if (k === 'r') { e.preventDefault(); refreshWeather(); }
+        else if (k === 'd') { e.preventDefault(); toggleDarkMode(); }
+        else if (k === 'u') { e.preventDefault(); toggleUnit(); }
+        else if (k === 'l') { e.preventDefault(); doGeo(); }
+        else if (k === 'f') { e.preventDefault(); toggleFav(); }
+        else if (k === 's') { e.preventDefault(); shareWeather(); }
+        else if (k === '?') { e.preventDefault(); toggleModal(true); }
+        else if (k === 'escape') { toggleModal(false); closeSidebar(); }
+        else if (['1','2','3','4','5'].includes(k)) { e.preventDefault(); document.querySelectorAll('.nav-item')[parseInt(k)-1]?.click(); }
     });
 }
+function toggleModal(show) { document.getElementById('shortcutsModal')?.classList.toggle('active', show); }
 
-function toggleShortcutsModal(show) {
-    document.getElementById('shortcutsModal')?.classList.toggle('active', show);
-}
-
-// ========== 29. MOBILE SIDEBAR ==========
-function initMobileSidebar() {
+// ---- Mobile Sidebar ----
+function initSidebar() {
     document.getElementById('hamburgerBtn')?.addEventListener('click', () => {
         document.getElementById('sidebar')?.classList.toggle('open');
         document.getElementById('sidebarOverlay')?.classList.toggle('active');
     });
-    document.getElementById('sidebarOverlay')?.addEventListener('click', closeMobileSidebar);
+    document.getElementById('sidebarOverlay')?.addEventListener('click', closeSidebar);
 }
-
-function closeMobileSidebar() {
+function closeSidebar() {
     document.getElementById('sidebar')?.classList.remove('open');
     document.getElementById('sidebarOverlay')?.classList.remove('active');
 }
 
-// ========== 30. SEARCH ==========
+// ---- Search ----
 function setupSearch() {
-    const searchInput = document.getElementById('searchInput');
-    const searchButton = document.getElementById('searchButton');
-
-    const performSearch = async () => {
-        const loc = searchInput?.value.trim();
-        if (!loc) return showNotification('⚠️ Please enter a location', 'warning');
-        showLoadingIndicator(true);
-        try {
-            await fetchWeatherData(loc);
-            showNotification(`📍 Weather updated for ${loc}`, 'success');
-            if (searchInput) searchInput.value = '';
-        } catch (e) {} finally { showLoadingIndicator(false); }
+    const input = document.getElementById('searchInput');
+    const btn = document.getElementById('searchButton');
+    const go = async () => {
+        const loc = input?.value.trim();
+        if (!loc) return toast('Enter a location', 'warning');
+        try { await fetchWeather(loc); toast(`Weather for ${loc}`, 'success'); if (input) input.value = ''; } catch {}
     };
-
-    searchInput?.addEventListener('keypress', (e) => { if (e.key === 'Enter') performSearch(); });
-    searchButton?.addEventListener('click', performSearch);
+    input?.addEventListener('keypress', e => { if (e.key === 'Enter') go(); });
 }
 
-// ========== 31. SIDEBAR NAVIGATION ==========
-function setupSidebarNavigation() {
-    const navItems = document.querySelectorAll('.sidebar-nav .nav-item');
-    const sectionMap = {
-        0: null, // Dashboard - scroll top
-        1: '.current-weather',
-        2: '.forecast-section',
-        3: null, // Locations - focus search
-        4: '.comparison-section'
-    };
-
-    navItems.forEach((item, index) => {
-        item.addEventListener('click', (e) => {
+// ---- Sidebar Nav ----
+function setupNav() {
+    const items = document.querySelectorAll('.sidebar-nav .nav-item');
+    const targets = [null, '.current-weather', '.forecast-section, #forecastSection', null, '.compare-section'];
+    items.forEach((item, i) => {
+        item.addEventListener('click', e => {
             e.preventDefault();
-            navItems.forEach(n => n.classList.remove('active'));
+            items.forEach(n => n.classList.remove('active'));
             item.classList.add('active');
-            closeMobileSidebar();
-
-            if (index === 0) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-            } else if (index === 3) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-                setTimeout(() => document.getElementById('searchInput')?.focus(), 500);
-            } else {
-                const target = sectionMap[index];
-                if (target) {
-                    const el = document.querySelector(target);
-                    if (el) {
-                        const top = el.getBoundingClientRect().top + window.pageYOffset - 80;
-                        window.scrollTo({ top, behavior: 'smooth' });
-                    }
+            closeSidebar();
+            if (i === 0) window.scrollTo({ top: 0, behavior: 'smooth' });
+            else if (i === 3) { window.scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(() => document.getElementById('searchInput')?.focus(), 400); }
+            else {
+                const sel = targets[i];
+                if (sel) {
+                    const el = document.querySelector(sel);
+                    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.pageYOffset - 70, behavior: 'smooth' });
                 }
             }
         });
     });
 }
 
-// ========== 32. REFRESH ==========
 async function refreshWeather() {
-    showLoadingIndicator(true);
-    try {
-        const loc = state.currentLocation || CONFIG.DEFAULT_LOCATION;
-        await fetchWeatherData(loc);
-        showNotification('🔄 Weather data refreshed!', 'success');
-    } catch (e) {} finally { showLoadingIndicator(false); }
+    try { await fetchWeather(state.currentLocation || CONFIG.DEFAULT_LOCATION); toast('Refreshed', 'success'); } catch {}
 }
 
-// ========== 33. NOTIFICATIONS ==========
-function showNotification(message, type = 'success') {
-    const colors = { success: '#0052FF', error: '#e03e3e', info: '#4D7CFF', warning: '#dfab01' };
+// ---- Toast ----
+function toast(msg, type = 'info') {
+    const colors = { success: '#2563eb', error: '#ef4444', info: '#6b7280', warning: '#eab308' };
     const div = document.createElement('div');
-    div.className = 'notification-toast';
-    div.textContent = message;
-    div.style.cssText = `
-        position:fixed; top:20px; right:20px;
-        background:${colors[type]}; color:white;
-        padding:14px 22px; border-radius:12px;
-        box-shadow:0 8px 24px rgba(0,82,255,0.2);
-        z-index:9999; font-size:14px; font-weight:500;
-        max-width:360px; font-family:'Inter',system-ui,sans-serif;
-        animation:slideIn 0.3s cubic-bezier(0.16,1,0.3,1);
-        backdrop-filter:blur(8px);
-    `;
+    div.textContent = msg;
+    div.style.cssText = `position:fixed;bottom:84px;right:24px;background:${colors[type]};color:#fff;padding:12px 20px;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,0.12);z-index:9999;font-size:13px;font-weight:500;font-family:Inter,system-ui,sans-serif;animation:toastIn .25s ease;max-width:340px;`;
     document.body.appendChild(div);
-    setTimeout(() => {
-        div.style.animation = 'slideOut 0.3s cubic-bezier(0.16,1,0.3,1)';
-        setTimeout(() => div.remove(), 300);
-    }, 3500);
+    setTimeout(() => { div.style.animation = 'toastOut .25s ease'; setTimeout(() => div.remove(), 250); }, 3000);
 }
 
-// ========== 34. LOADING INDICATOR ==========
-function showLoadingIndicator(show) {
-    let loader = document.querySelector('.loading-indicator');
-    if (show) {
-        if (!loader) {
-            loader = document.createElement('div');
-            loader.className = 'loading-indicator';
-            loader.innerHTML = `<div class="loader-spinner"></div><div class="loader-text">Loading...</div>`;
-            loader.style.cssText = `
-                position:fixed; top:50%; left:50%;
-                transform:translate(-50%,-50%);
-                background:rgba(255,255,255,0.95);
-                backdrop-filter:blur(16px);
-                padding:32px 44px; border-radius:20px;
-                box-shadow:0 20px 60px rgba(0,82,255,0.12);
-                z-index:2000; text-align:center;
-                border:1px solid rgba(0,82,255,0.1);
-            `;
-            document.body.appendChild(loader);
+// ---- Loading Overlay ----
+function showLoader(on) {
+    let l = document.querySelector('.loading-overlay');
+    if (on) {
+        if (!l) {
+            l = document.createElement('div');
+            l.className = 'loading-overlay';
+            l.innerHTML = '<div class="ld-spinner"></div><div class="ld-text">Loading...</div>';
+            l.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(255,255,255,0.8);backdrop-filter:blur(8px);z-index:2000;';
+            document.body.appendChild(l);
         }
-        loader.style.display = 'block';
-    } else if (loader) {
-        loader.style.display = 'none';
-    }
+        l.style.display = 'flex';
+    } else if (l) l.style.display = 'none';
 }
 
-// ========== 35. PWA / SERVICE WORKER ==========
+// ---- PWA ----
 function initPWA() {
-    if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('sw.js').catch(() => {
-            console.log('Service Worker registration skipped');
-        });
-    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-// ========== 36. INITIALIZATION ==========
+// ---- Init ----
 function init() {
-    console.log('🌤️ Weather Dashboard Initializing...');
-
-    // Feature inits
     initDarkMode();
     initUnitToggle();
-    initGeolocation();
-    initFavorites();
+    initGeo();
+    initFavs();
     initHourlyTabs();
     initCompare();
     initShare();
-    initKeyboardShortcuts();
-    initMobileSidebar();
+    initKeys();
+    initSidebar();
     setupSearch();
-    setupSidebarNavigation();
+    setupNav();
     initPWA();
+    reinitIcons();
 
-    // Show skeleton and fetch data
-    showSkeleton(true);
-    showLoadingIndicator(true);
-    fetchWeatherData()
-        .then(() => {
-            showNotification('✨ Dashboard loaded!', 'success');
-        })
-        .catch(() => {})
-        .finally(() => {
-            showLoadingIndicator(false);
-        });
-
-    // Auto-refresh
-    setInterval(() => {
-        console.log('🔄 Auto-refreshing...');
-        fetchWeatherData(state.currentLocation || CONFIG.DEFAULT_LOCATION);
-    }, CONFIG.UPDATE_INTERVAL);
-
-    // Resize chart on window resize
-    let resizeTimer;
-    window.addEventListener('resize', () => {
-        clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-            if (state.currentData) drawTemperatureChart(state.currentData);
-        }, 250);
-    });
-
-    console.log('✅ Weather Dashboard Ready!');
+    fetchWeather().then(() => toast('Dashboard loaded', 'success')).catch(() => {});
+    setInterval(() => fetchWeather(state.currentLocation || CONFIG.DEFAULT_LOCATION), CONFIG.UPDATE_INTERVAL);
+    let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (state.currentData) drawChart(state.currentData); }, 200); });
 }
 
-// DOM Ready
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-} else {
-    init();
-}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
 
-// ========== 37. DYNAMIC STYLES ==========
-const style = document.createElement('style');
-style.textContent = `
-    @keyframes slideIn {
-        from { transform:translateX(400px) scale(0.95); opacity:0; }
-        to { transform:translateX(0) scale(1); opacity:1; }
-    }
-    @keyframes slideOut {
-        from { transform:translateX(0) scale(1); opacity:1; }
-        to { transform:translateX(400px) scale(0.95); opacity:0; }
-    }
-    @keyframes spin {
-        0% { transform:rotate(0deg); }
-        100% { transform:rotate(360deg); }
-    }
-    .loader-spinner {
-        width:44px; height:44px;
-        border:3px solid #E2E8F0;
-        border-top:3px solid #0052FF;
-        border-right:3px solid #4D7CFF;
-        border-radius:50%;
-        animation:spin 0.8s linear infinite;
-        margin:0 auto 16px;
-    }
-    .loader-text {
-        color:#0F172A; font-size:14px; font-weight:500;
-        font-family:'Inter',system-ui,sans-serif;
-    }
+// Injected styles
+const _s = document.createElement('style');
+_s.textContent = `
+@keyframes toastIn { from{transform:translateX(100%);opacity:0} to{transform:translateX(0);opacity:1} }
+@keyframes toastOut { from{transform:translateX(0);opacity:1} to{transform:translateX(100%);opacity:0} }
+@keyframes spin { to{transform:rotate(360deg)} }
+.ld-spinner{width:36px;height:36px;border:3px solid #e5e7eb;border-top-color:#2563eb;border-radius:50%;animation:spin .7s linear infinite;margin-bottom:12px}
+.ld-text{font-size:13px;color:#6b7280;font-family:Inter,system-ui,sans-serif}
 `;
-document.head.appendChild(style);
+document.head.appendChild(_s);
