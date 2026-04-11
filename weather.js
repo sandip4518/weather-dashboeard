@@ -80,12 +80,12 @@ function getUVDescription(uvIndex) {
 function getAQIInfo(aqi) {
     const aqiValue = aqi['us-epa-index'] || 1;
     const descriptions = ['Good', 'Moderate', 'Unhealthy for Sensitive', 'Unhealthy', 'Very Unhealthy', 'Hazardous'];
-    const colors = ['#0f7b6c', '#dfab01', '#e8850f', '#e03e3e', '#9b2c2c', '#742a2a'];
+    const colors = ['#0052FF', '#4D7CFF', '#e8850f', '#e03e3e', '#9b2c2c', '#742a2a'];
     
     return {
         value: aqiValue,
         description: descriptions[aqiValue - 1] || 'Good',
-        color: colors[aqiValue - 1] || '#0f7b6c',
+        color: colors[aqiValue - 1] || '#0052FF',
         percentage: Math.min((aqiValue / 6) * 100, 100)
     };
 }
@@ -430,9 +430,9 @@ function setupNotificationButton() {
 // Show notification with different types
 function showNotification(message, type = 'success') {
     const colors = {
-        success: '#0f7b6c',
+        success: '#0052FF',
         error: '#e03e3e',
-        info: '#2383e2',
+        info: '#4D7CFF',
         warning: '#dfab01'
     };
     
@@ -446,19 +446,22 @@ function showNotification(message, type = 'success') {
         background: ${colors[type]};
         color: white;
         padding: 16px 24px;
-        border-radius: 8px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        border-radius: 12px;
+        box-shadow: 0 8px 24px rgba(0,82,255,0.25);
         z-index: 1000;
-        animation: slideIn 0.3s ease;
+        animation: slideIn 0.3s cubic-bezier(0.16,1,0.3,1);
         font-size: 14px;
         font-weight: 500;
         max-width: 350px;
+        font-family: 'Inter', system-ui, sans-serif;
+        letter-spacing: -0.01em;
+        backdrop-filter: blur(8px);
     `;
     
     document.body.appendChild(errorDiv);
     
     setTimeout(() => {
-        errorDiv.style.animation = 'slideOut 0.3s ease';
+        errorDiv.style.animation = 'slideOut 0.3s cubic-bezier(0.16,1,0.3,1)';
         setTimeout(() => errorDiv.remove(), 300);
     }, 4000);
 }
@@ -479,9 +482,9 @@ function scrollToSection(sectionSelector, offset = 100) {
 function highlightSection(sectionSelector) {
     const section = document.querySelector(sectionSelector);
     if (section) {
-        section.style.transition = 'all 0.3s ease';
+        section.style.transition = 'all 0.3s cubic-bezier(0.16,1,0.3,1)';
         section.style.transform = 'scale(1.02)';
-        section.style.boxShadow = '0 0 0 4px rgba(35, 131, 226, 0.2)';
+        section.style.boxShadow = '0 0 0 4px rgba(0, 82, 255, 0.2)';
         
         setTimeout(() => {
             section.style.transform = 'scale(1)';
@@ -593,11 +596,13 @@ function showLoadingIndicator(show = true) {
                 left: 50%;
                 transform: translate(-50%, -50%);
                 background: rgba(255, 255, 255, 0.95);
-                padding: 30px 40px;
-                border-radius: 12px;
-                box-shadow: 0 10px 40px rgba(0,0,0,0.1);
+                backdrop-filter: blur(16px);
+                padding: 36px 48px;
+                border-radius: 20px;
+                box-shadow: 0 20px 60px rgba(0,82,255,0.12), 0 8px 24px rgba(0,0,0,0.06);
                 z-index: 2000;
                 text-align: center;
+                border: 1px solid rgba(0,82,255,0.1);
             `;
             document.body.appendChild(loader);
         }
@@ -661,22 +666,22 @@ const style = document.createElement('style');
 style.textContent = `
     @keyframes slideIn {
         from {
-            transform: translateX(400px);
+            transform: translateX(400px) scale(0.95);
             opacity: 0;
         }
         to {
-            transform: translateX(0);
+            transform: translateX(0) scale(1);
             opacity: 1;
         }
     }
     
     @keyframes slideOut {
         from {
-            transform: translateX(0);
+            transform: translateX(0) scale(1);
             opacity: 1;
         }
         to {
-            transform: translateX(400px);
+            transform: translateX(400px) scale(0.95);
             opacity: 0;
         }
     }
@@ -687,44 +692,26 @@ style.textContent = `
     }
     
     .loader-spinner {
-        width: 50px;
-        height: 50px;
-        border: 4px solid #f1f0ed;
-        border-top: 4px solid #2383e2;
+        width: 48px;
+        height: 48px;
+        border: 3px solid #E2E8F0;
+        border-top: 3px solid #0052FF;
+        border-right: 3px solid #4D7CFF;
         border-radius: 50%;
-        animation: spin 1s linear infinite;
+        animation: spin 0.8s linear infinite;
         margin: 0 auto 20px;
     }
     
     .loader-text {
-        color: #37352f;
+        color: #0F172A;
         font-size: 14px;
         font-weight: 500;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Inter', system-ui, sans-serif;
+        letter-spacing: -0.01em;
     }
     
     .notification-toast {
-        font-family: 'Inter', sans-serif;
-    }
-    
-    /* Add pulse animation to weather icon */
-    .weather-icon-large {
-        animation: pulse 2s ease-in-out infinite;
-    }
-    
-    @keyframes pulse {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.05); }
-    }
-    
-    /* Hover effects for interactive elements */
-    .forecast-card, .hourly-card, .stat-card, .info-card {
-        cursor: pointer;
-        user-select: none;
-    }
-    
-    .forecast-card:active, .hourly-card:active {
-        transform: translateY(-2px) scale(0.98);
+        font-family: 'Inter', system-ui, sans-serif;
     }
 `;
 document.head.appendChild(style);
